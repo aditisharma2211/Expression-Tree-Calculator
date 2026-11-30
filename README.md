@@ -4,11 +4,9 @@ A terminal-based calculator built with a **binary expression tree**. It accepts 
 
 ## DSA concepts demonstrated
 
-- Binary tree and dynamically allocated tree nodes
-- Stack-based expression-tree construction
-- Inorder, preorder, and postorder traversal
-- Recursive postorder-style expression evaluation
-- Dynamic memory allocation (`malloc` / `free`)
+Binary Expression Tree: The primary data structure used to represent the expression.
+Recursion: Used to construct and evaluate the tree.
+Postorder Traversal: Used to evaluate the expression by calculating the children before the parent operator.
 
 ## Supported input
 
