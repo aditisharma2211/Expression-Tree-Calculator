@@ -1,0 +1,4 @@
+expression_calculator
+expression_calculator.exe
+*.o
+.vscode/
