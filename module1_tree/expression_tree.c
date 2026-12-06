@@ -1,261 +1,106 @@
-#include "expression_tree.h"
 
-#include <ctype.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+class Node:
+    """One node of the binary tree (holds a number or an operator)."""
 
-#define STACK_CAPACITY 512
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
 
-typedef struct {
-    Node *items[STACK_CAPACITY];
-    int top;
-} NodeStack;
 
-typedef struct {
-    char items[STACK_CAPACITY];
-    int top;
-} OperatorStack;
+OPERATORS = ["+", "-", "*", "/"]
 
-static int push_node(NodeStack *stack, Node *node) {
-    if (stack->top >= STACK_CAPACITY - 1) return 0;
-    stack->items[++stack->top] = node;
-    return 1;
-}
 
-static Node *pop_node(NodeStack *stack) {
-    if (stack->top < 0) return NULL;
-    return stack->items[stack->top--];
-}
+def build_tree(expression):
+    """Build the expression tree from a postfix expression using a stack."""
+    stack = []
 
-static int push_operator(OperatorStack *stack, char op) {
-    if (stack->top >= STACK_CAPACITY - 1) return 0;
-    stack->items[++stack->top] = op;
-    return 1;
-}
+    for token in expression.split():
+        if token in OPERATORS:
+            if len(stack) < 2:
+                raise ValueError("Invalid expression (too many operators)")
+            node = Node(token)
+            node.right = stack.pop()   # pop right operand first
+            node.left = stack.pop()    # then left operand
+            stack.append(node)
+        else:
+            try:
+                stack.append(Node(float(token)))
+            except ValueError:
+                raise ValueError(f"Invalid token '{token}'")
 
-static char pop_operator(OperatorStack *stack) {
-    if (stack->top < 0) return '\0';
-    return stack->items[stack->top--];
-}
+    if len(stack) != 1:
+        raise ValueError("Invalid expression (too many numbers)")
+    return stack[0]
 
-static char peek_operator(const OperatorStack *stack) {
-    if (stack->top < 0) return '\0';
-    return stack->items[stack->top];
-}
 
-static int precedence(char op) {
-    if (op == '*' || op == '/') return 2;
-    if (op == '+' || op == '-') return 1;
-    return 0;
-}
+def fmt(value):
+    """Show 3.0 as 3, keep 2.5 as 2.5."""
+    return f"{value:g}" if isinstance(value, float) else value
 
-static int is_operator_char(char ch) {
-    return ch == '+' || ch == '-' || ch == '*' || ch == '/';
-}
 
-static Node *make_number(double value) {
-    Node *node = (Node *)malloc(sizeof(Node));
-    if (!node) return NULL;
-    node->value = value;
-    node->op = '\0';
-    node->is_operator = 0;
-    node->left = node->right = NULL;
-    return node;
-}
+def preorder(root):
+    """Root -> Left -> Right  (prefix expression)"""
+    if root is None:
+        return []
+    return [fmt(root.value)] + preorder(root.left) + preorder(root.right)
 
-static Node *make_operator(char op, Node *left, Node *right) {
-    Node *node = (Node *)malloc(sizeof(Node));
-    if (!node) return NULL;
-    node->value = 0;
-    node->op = op;
-    node->is_operator = 1;
-    node->left = left;
-    node->right = right;
-    return node;
-}
 
-void free_tree(Node *root) {
-    if (root != NULL) {
-        free_tree(root->left);
-        free_tree(root->right);
-        free(root);
-    }
-}
+def inorder(root):
+    """Left -> Root -> Right  (infix expression, with brackets)"""
+    if root is None:
+        return []
+    if root.value in OPERATORS:
+        return ["("] + inorder(root.left) + [root.value] + inorder(root.right) + [")"]
+    return [fmt(root.value)]
 
-static int reduce_once(NodeStack *values, OperatorStack *operators) {
-    if (values->top < 1 || operators->top < 0) return 0;
 
-    Node *right = pop_node(values);
-    Node *left = pop_node(values);
-    char op = pop_operator(operators);
-    Node *parent = make_operator(op, left, right);
+def postorder(root):
+    """Left -> Right -> Root  (postfix expression)"""
+    if root is None:
+        return []
+    return postorder(root.left) + postorder(root.right) + [fmt(root.value)]
 
-    if (!parent) {
-        free_tree(left);
-        free_tree(right);
-        return 0;
-    }
-    if (!push_node(values, parent)) {
-        free_tree(parent);
-        return 0;
-    }
-    return 1;
-}
 
-static void set_error(char *error, int size, const char *message) {
-    if (error && size > 0) {
-        snprintf(error, (size_t)size, "%s", message);
-    }
-}
+def evaluate(root):
+    """Evaluate the tree recursively."""
+    if root.value not in OPERATORS:    # leaf = number
+        return root.value
 
-Node *build_expression_tree(const char *expression, char *error, int error_size) {
-    NodeStack values = {.top = -1};
-    OperatorStack operators = {.top = -1};
-    const char *p = expression;
-    int expecting_operand = 1;
+    a = evaluate(root.left)
+    b = evaluate(root.right)
 
-    if (error && error_size > 0) error[0] = '\0';
-    if (!expression) {
-        set_error(error, error_size, "No expression was provided.");
-        return NULL;
-    }
+    if root.value == "+":
+        return a + b
+    if root.value == "-":
+        return a - b
+    if root.value == "*":
+        return a * b
+    if root.value == "/":
+        if b == 0:
+            raise ZeroDivisionError("Division by zero")
+        return a / b
 
-    while (*p) {
-        if (isspace((unsigned char)*p)) {
-            ++p;
-            continue;
-        }
 
-        if (isdigit((unsigned char)*p) || *p == '.') {
-            char *end = NULL;
-            double number;
+def main():
+    print("=== Expression Tree Calculator ===")
+    print("Enter a POSTFIX expression (separate with spaces).")
+    print("Example: 3 4 + 2 *\n")
 
-            if (!expecting_operand) {
-                set_error(error, error_size, "Missing operator between operands.");
-                goto failure;
-            }
+    expression = input("Expression: ")
 
-            number = strtod(p, &end);
-            if (end == p || end == NULL) {
-                set_error(error, error_size, "Invalid number.");
-                goto failure;
-            }
+    try:
+        root = build_tree(expression)
+        result = evaluate(root)
+    except (ValueError, ZeroDivisionError) as error:
+        print("Error:", error)
+        return
 
-            Node *leaf = make_number(number);
-            if (!leaf) {
-                set_error(error, error_size, "Memory allocation failed.");
-                goto failure;
-            }
-            if (!push_node(&values, leaf)) {
-                free_tree(leaf);
-                set_error(error, error_size, "Expression is too large.");
-                goto failure;
-            }
-            p = end;
-            expecting_operand = 0;
-        } else if (*p == '(') {
-            if (!expecting_operand) {
-                set_error(error, error_size, "Missing operator before '('.");
-                goto failure;
-            }
-            if (!push_operator(&operators, '(')) {
-                set_error(error, error_size, "Expression is too large.");
-                goto failure;
-            }
-            ++p;
-        } else if (*p == ')') {
-            if (expecting_operand) {
-                set_error(error, error_size, "Unexpected ')' or missing operand.");
-                goto failure;
-            }
-            while (peek_operator(&operators) != '(') {
-                if (operators.top < 0 || !reduce_once(&values, &operators)) {
-                    set_error(error, error_size, "Mismatched parentheses or invalid expression.");
-                    goto failure;
-                }
-            }
-            pop_operator(&operators); /* discard '(' */
-            ++p;
-            expecting_operand = 0;
-        } else if (is_operator_char(*p)) {
-            char current = *p;
+    print("\nPreorder  (Prefix) :", " ".join(map(str, preorder(root))))
+    print("Inorder   (Infix)  :", " ".join(map(str, inorder(root))))
+    print("Postorder (Postfix):", " ".join(map(str, postorder(root))))
+    print("\nResult =", f"{result:g}")
 
-            if (expecting_operand) {
-                set_error(error, error_size, "Operator found where an operand was expected.");
-                goto failure;
-            }
 
-            while (operators.top >= 0 &&
-                   peek_operator(&operators) != '(' &&
-                   precedence(peek_operator(&operators)) >= precedence(current)) {
-                if (!reduce_once(&values, &operators)) {
-                    set_error(error, error_size, "Invalid expression.");
-                    goto failure;
-                }
-            }
-            if (!push_operator(&operators, current)) {
-                set_error(error, error_size, "Expression is too large.");
-                goto failure;
-            }
-            ++p;
-            expecting_operand = 1;
-        } else {
-            set_error(error, error_size, "Unsupported character in expression.");
-            goto failure;
-        }
-    }
-
-    if (expecting_operand) {
-        set_error(error, error_size, "Expression ends with an operator or is empty.");
-        goto failure;
-    }
-
-    while (operators.top >= 0) {
-        if (peek_operator(&operators) == '(') {
-            set_error(error, error_size, "Mismatched parentheses.");
-            goto failure;
-        }
-        if (!reduce_once(&values, &operators)) {
-            set_error(error, error_size, "Invalid expression.");
-            goto failure;
-        }
-    }
-
-    if (values.top != 0) {
-        set_error(error, error_size, "Invalid expression.");
-        goto failure;
-    }
-
-    return pop_node(&values);
-
-failure:
-    while (values.top >= 0) free_tree(pop_node(&values));
-    return NULL;
-}
-
-void inorder(const Node *root) {
-    if (!root) return;
-    if (root->is_operator) printf("(");
-    inorder(root->left);
-    if (root->is_operator) printf(" %c ", root->op);
-    else printf("%g", root->value);
-    inorder(root->right);
-    if (root->is_operator) printf(")");
-}
-
-void preorder(const Node *root) {
-    if (!root) return;
-    if (root->is_operator) printf("%c ", root->op);
-    else printf("%g ", root->value);
-    preorder(root->left);
-    preorder(root->right);
-}
-
-void postorder(const Node *root) {
-    if (!root) return;
-    postorder(root->left);
-    postorder(root->right);
-    if (root->is_operator) printf("%c ", root->op);
-    else printf("%g ", root->value);
-}
+if __name__ == "__main__":
+    main()
