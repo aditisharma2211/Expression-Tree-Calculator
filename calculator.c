@@ -1,112 +1,147 @@
-"""
-Expression Tree Calculator (Python)
-DSA Lab Project
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
 
-Input  : a POSTFIX expression, tokens separated by spaces (e.g. 3 4 + 2 *)
-Output : Preorder, Inorder, Postorder traversals and the final result
-"""
+typedef struct Node {
+    char op;
+    double val;
+    struct Node *left;
+    struct Node *right;
+} Node;
 
+int divide_by_zero = 0;   
 
-class Node:
-    """One node of the binary tree (holds a number or an operator)."""
+Node *create_node(char op, double val) {
+    Node *n = (Node *)malloc(sizeof(Node));
+    n->op = op;
+    n->val = val;
+    n->left = NULL;
+    n->right = NULL;
+    return n;
+}
 
-    def __init__(self, value):
-        self.value = value
-        self.left = None
-        self.right = None
+int is_operator(const char *t) {
+    return strlen(t) == 1 && strchr("+-*/", t[0]) != NULL;
+}
 
-
-OPERATORS = ["+", "-", "*", "/"]
-
-
-def build_tree(expression):
-    """Build the expression tree from a postfix expression using a stack."""
-    stack = []
-
-    for token in expression.split():
-        if token in OPERATORS:
-            if len(stack) < 2:
-                raise ValueError("Invalid expression (too many operators)")
-            node = Node(token)
-            node.right = stack.pop()   # pop right operand first
-            node.left = stack.pop()    # then left operand
-            stack.append(node)
-        else:
-            try:
-                stack.append(Node(float(token)))
-            except ValueError:
-                raise ValueError(f"Invalid token '{token}'")
-
-    if len(stack) != 1:
-        raise ValueError("Invalid expression (too many numbers)")
-    return stack[0]
+int is_number(const char *t) {
+   
+    if (isdigit((unsigned char)t[0]) || t[0] == '.') return 1;
+    if (t[0] == '-' && strlen(t) > 1) return 1;
+    return 0;
+}
 
 
-def fmt(value):
-    """Show 3.0 as 3, keep 2.5 as 2.5."""
-    return f"{value:g}" if isinstance(value, float) else value
+Node *build_tree(char *expr) {
+    Node *stack[100];
+    int top = -1;
+
+    char *token = strtok(expr, " \n");
+    while (token != NULL) {
+        if (is_operator(token)) {
+            if (top < 1) {
+                printf("Error: invalid expression (too many operators).\n");
+                return NULL;
+            }
+            Node *node = create_node(token[0], 0);
+            node->right = stack[top--];   
+            node->left  = stack[top--];   
+            stack[++top] = node;
+        } else if (is_number(token)) {
+            stack[++top] = create_node(0, atof(token));
+        } else {
+            printf("Error: invalid token '%s'.\n", token);
+            return NULL;
+        }
+        token = strtok(NULL, " \n");
+    }
+
+    if (top != 0) {
+        printf("Error: invalid expression (too many numbers).\n");
+        return NULL;
+    }
+    return stack[0];
+}
 
 
-def preorder(root):
-    if root is None:
-        return []
-    return [fmt(root.value)] + preorder(root.left) + preorder(root.right)
+void print_node(Node *n) {
+    if (n->op) printf("%c ", n->op);
+    else       printf("%g ", n->val);
+}
 
 
-def inorder(root):
-    
-    if root is None:
-        return []
-    if root.value in OPERATORS:
-        return ["("] + inorder(root.left) + [root.value] + inorder(root.right) + [")"]
-    return [fmt(root.value)]
+void preorder(Node *root) {
+    if (root == NULL) return;
+    print_node(root);
+    preorder(root->left);
+    preorder(root->right);
+}
 
 
-def postorder(root):
-    if root is None:
-        return []
-    return postorder(root.left) + postorder(root.right) + [fmt(root.value)]
+void inorder(Node *root) {
+    if (root == NULL) return;
+    if (root->op) printf("( ");
+    inorder(root->left);
+    print_node(root);
+    inorder(root->right);
+    if (root->op) printf(") ");
+}
 
 
-def evaluate(root):
-    """Evaluate the tree recursively."""
-    if root.value not in OPERATORS:    # leaf = number
-        return root.value
-
-    a = evaluate(root.left)
-    b = evaluate(root.right)
-
-    if root.value == "+":
-        return a + b
-    if root.value == "-":
-        return a - b
-    if root.value == "*":
-        return a * b
-    if root.value == "/":
-        if b == 0:
-            raise ZeroDivisionError("Division by zero")
-        return a / b
+void postorder(Node *root) {
+    if (root == NULL) return;
+    postorder(root->left);
+    postorder(root->right);
+    print_node(root);
+}
 
 
-def main():
-    print("=== Expression Tree Calculator ===")
-    print("Enter a POSTFIX expression (separate with spaces).")
-    print("Example: 3 4 + 2 *\n")
+double evaluate(Node *root) {
+    if (root->op == 0) return root->val;  
 
-    expression = input("Expression: ")
+    double a = evaluate(root->left);
+    double b = evaluate(root->right);
 
-    try:
-        root = build_tree(expression)
-        result = evaluate(root)
-    except (ValueError, ZeroDivisionError) as error:
-        print("Error:", error)
-        return
-
-    print("\nPreorder  (Prefix) :", " ".join(map(str, preorder(root))))
-    print("Inorder   (Infix)  :", " ".join(map(str, inorder(root))))
-    print("Postorder (Postfix):", " ".join(map(str, postorder(root))))
-    print("\nResult =", f"{result:g}")
+    switch (root->op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/':
+            if (b == 0) { divide_by_zero = 1; return 0; }
+            return a / b;
+    }
+    return 0;
+}
 
 
-if __name__ == "__main__":
-    main()
+void free_tree(Node *root) {
+    if (root == NULL) return;
+    free_tree(root->left);
+    free_tree(root->right);
+    free(root);
+}
+
+int main(void) {
+    char expr[200];
+
+    printf(" Expression Tree Calculator \n");
+    printf("Enter a POSTFIX expression (separate with spaces).\n");
+    printf("Example: 3 4 + 2 *\n\n");
+    printf("Expression: ");
+    fgets(expr, sizeof(expr), stdin);
+
+    Node *root = build_tree(expr);
+    if (root == NULL) return 1;
+
+    printf("\nPreorder  (Prefix) : "); preorder(root);  printf("\n");
+    printf("Inorder   (Infix)  : "); inorder(root);   printf("\n");
+    printf("Postorder (Postfix): "); postorder(root); printf("\n");
+
+    double result = evaluate(root);
+    if (divide_by_zero) printf("\nError: division by zero.\n");
+    else                printf("\nResult = %g\n", result);
+
+    free_tree(root);
+    return 0;
+}
